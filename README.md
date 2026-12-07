@@ -22,7 +22,7 @@ ip -br link
 lspci -nnk | grep -iA3 ethernet
 ```
 
-Note the interface names (e.g. `enp1s0`, `enp2s0`, 'ens9' (thunderbolt)) and PCI addresses (e.g. `0000:0b:00.0`).  
+Note the interface names (e.g. `enp1s0`, `enp2s0`, `ens9` (thunderbolt)) and PCI addresses (e.g. `0000:0b:00.0`).  
 Decide which two go to the VMs and leave the third for the host.
 
 ---
@@ -91,21 +91,31 @@ Built-in Broadcom BCM57762 ports are normally in their own groups. Thunderbolt-a
 
 One of the three NICs is a Thunderbolt dongle. From the host’s perspective it is still a PCI device (Thunderbolt tunnels PCIe).
 
+**Your adapter:** Apple-branded Thunderbolt Ethernet adapter. It appears as:
+
+- PCI device: `NetXtreme BCM57762 Gigabit Ethernet PCIe` (same Broadcom chip as the built-in ports)
+- Logical interface name: `ens9`
+
 ### How it appears
 
 - Plug the dongle in **before** booting (or hot-plug and check), then run:
   ```bash
-  lspci -nnk | grep -iE 'ethernet|network|thunderbolt'
+  lspci -nnk | grep -iE 'ethernet|network|thunderbolt|BCM57762'
   ip -br link
   ```
 - You will usually see:
   - One or more Intel DSL5520 Thunderbolt 2 bridges / NHI controllers
-  - The actual Ethernet controller (Broadcom BCM57762, Intel I210, Aquantia, etc.) appearing on a higher bus number behind the Thunderbolt bridge
+  - The actual Ethernet controller (`NetXtreme BCM57762`) appearing on a higher bus number behind the Thunderbolt bridge (your `ens9`)
 
 ### Passthrough options
 
-1. **Preferred**: Pass through **only the Ethernet controller** PCI device (the one that shows as “Ethernet controller” and has a corresponding network interface).  
-   This works when it is in its own IOMMU group or a clean group.
+1. **Preferred**: Pass through **only the Ethernet controller** PCI device (the `BCM57762` that corresponds to `ens9`).  
+   This works when it is in its own IOMMU group or a clean group.  
+   Find its exact PCI address with:
+   ```bash
+   lspci -nnk | grep -A3 -i BCM57762
+   ```
+   Then use that address in the `<hostdev>` XML exactly as with any other NIC.
 
 2. **If the Ethernet device shares a group** with the Thunderbolt bridge/controller, you may need to pass the related Thunderbolt PCI devices as well (or use the macvtap method instead).
 
@@ -115,7 +125,13 @@ One of the three NICs is a Thunderbolt dongle. From the host’s perspective it 
 - Thunderbolt devices on this platform have been successfully passed through (including controllers and docks). The same `allow_unsafe_interrupts=1` workaround applies.
 - After identifying the Ethernet controller’s PCI address, treat it exactly like any other NIC in the `<hostdev>` XML.
 - If the dongle is hot-plugged after the host has booted, you may need to re-scan PCI (`echo 1 > /sys/bus/pci/rescan`) or reboot with it already connected for stable IOMMU grouping.
-- Macvtap passthrough mode also works with the interface name created by the Thunderbolt NIC and avoids any IOMMU-group complications.
+- Macvtap passthrough mode also works with the interface name (`ens9`) and avoids any IOMMU-group complications. Example:
+  ```xml
+  <interface type='direct'>
+    <source dev='ens9' mode='passthrough'/>
+    <model type='virtio'/>
+  </interface>
+  ```
 
 ---
 
@@ -146,30 +162,80 @@ sudo netplan apply
 
 ---
 
-## 5A. PCI Passthrough configuration
+## 5. Create the virtual machines
 
-Edit the VM definition:
+### Option A: Create with virt-install (recommended for new VMs)
 
-```bash
-virsh edit vm1
-```
-
-Inside the `<devices>` section add (replace bus/slot/function with the real PCI address):
-
-```xml
-<hostdev mode='subsystem' type='pci' managed='yes'>
-  <source>
-    <address domain='0x0000' bus='0x0b' slot='0x00' function='0x0'/>
-  </source>
-</hostdev>
-```
-
-Repeat for the second VM with its NIC.
-
-### Alternative: attach from a file
+Example for two VMs (adjust disk size, memory, vCPUs, and image path as needed).  
+These examples create VMs **without** a default network interface so you can attach the dedicated NICs cleanly.
 
 ```bash
-cat > nic1.xml << 'EOF'
+# VM1 – will get the first dedicated NIC
+sudo virt-install \
+  --name vm1 \
+  --memory 4096 \
+  --vcpus 2 \
+  --disk path=/var/lib/libvirt/images/vm1.qcow2,size=20 \
+  --os-variant ubuntu24.04 \
+  --network none \
+  --graphics none \
+  --console pty,target_type=serial \
+  --cdrom /path/to/ubuntu-server.iso \
+  --boot cdrom,hd
+
+# VM2 – will get the second dedicated NIC
+sudo virt-install \
+  --name vm2 \
+  --memory 4096 \
+  --vcpus 2 \
+  --disk path=/var/lib/libvirt/images/vm2.qcow2,size=20 \
+  --os-variant ubuntu24.04 \
+  --network none \
+  --graphics none \
+  --console pty,target_type=serial \
+  --cdrom /path/to/ubuntu-server.iso \
+  --boot cdrom,hd
+```
+
+After the VMs are defined (you can cancel the installer if you only wanted the definition), shut them down if they started:
+
+```bash
+virsh destroy vm1 vm2 2>/dev/null || true
+```
+
+### Option B: Use virt-manager GUI
+
+1. Open `virt-manager`.
+2. Create a new virtual machine for each guest.
+3. When asked for the network, choose “Host device …” or leave it as NAT for now and change it later (see sections 6A/6B).
+
+---
+
+## 6A. Assign NICs with PCI passthrough
+
+### 1. Identify the PCI addresses
+
+```bash
+# Built-in or Thunderbolt BCM57762 devices
+lspci -nnk | grep -A3 -i 'BCM57762\|ethernet'
+
+# Or specifically for the Thunderbolt adapter
+ip link show ens9
+# Then find its PCI device:
+ls -l /sys/class/net/ens9/device
+# or
+ethtool -i ens9
+```
+
+Example output might show addresses like `0000:0b:00.0` (built-in) and `0000:09:00.0` (Thunderbolt `ens9`).
+
+### 2. Attach the devices
+
+Create XML snippets and attach them (replace the addresses):
+
+```bash
+# For VM1 – example built-in or first NIC
+cat > /tmp/nic-vm1.xml << 'EOF'
 <hostdev mode='subsystem' type='pci' managed='yes'>
   <source>
     <address domain='0x0000' bus='0x0b' slot='0x00' function='0x0'/>
@@ -177,31 +243,86 @@ cat > nic1.xml << 'EOF'
 </hostdev>
 EOF
 
-virsh attach-device vm1 nic1.xml --config
+virsh attach-device vm1 /tmp/nic-vm1.xml --config
+
+# For VM2 – Thunderbolt adapter (ens9)
+cat > /tmp/nic-vm2.xml << 'EOF'
+<hostdev mode='subsystem' type='pci' managed='yes'>
+  <source>
+    <address domain='0x0000' bus='0x09' slot='0x00' function='0x0'/>
+  </source>
+</hostdev>
+EOF
+
+virsh attach-device vm2 /tmp/nic-vm2.xml --config
 ```
 
-`managed='yes'` lets libvirt automatically unbind the device from the host driver when the VM starts and rebind it when the VM stops. This works well for ordinary NICs (no need to pre-bind to `vfio-pci` at boot).
+Alternatively, edit the XML directly:
 
-Start the VMs. Inside each guest the real NIC should appear in `lspci` and can be configured normally.
+```bash
+virsh edit vm1
+# Add the <hostdev> block inside <devices>
+```
+
+### 3. Start the VMs
+
+```bash
+virsh start vm1
+virsh start vm2
+```
+
+Inside each guest the real Broadcom NIC will appear in `lspci` and can be configured with Netplan or NetworkManager.
 
 ---
 
-## 5B. Macvtap passthrough (simpler alternative)
+## 6B. Assign NICs with macvtap passthrough (simpler)
 
-No IOMMU required. Edit the VM XML and replace the network interface with:
+No PCI address needed — just the interface name.
 
-```xml
+### Attach via virsh
+
+```bash
+# VM1 – example
+cat > /tmp/macvtap-vm1.xml << 'EOF'
 <interface type='direct'>
   <source dev='enp2s0' mode='passthrough'/>
   <model type='virtio'/>
 </interface>
+EOF
+
+virsh attach-device vm1 /tmp/macvtap-vm1.xml --config
+
+# VM2 – Thunderbolt adapter
+cat > /tmp/macvtap-vm2.xml << 'EOF'
+<interface type='direct'>
+  <source dev='ens9' mode='passthrough'/>
+  <model type='virtio'/>
+</interface>
+EOF
+
+virsh attach-device vm2 /tmp/macvtap-vm2.xml --config
 ```
 
-(Use the correct interface name.)
+### Or via virt-manager
 
-In `virt-manager`: Add Hardware → Network → Network source = “Host device enpXsY: macvtap” → Source mode = passthrough → Device model = virtio.
+1. Open the VM details.
+2. Add Hardware → Network.
+3. Network source: “Host device enpXsY: macvtap” (or `ens9`).
+4. Source mode: **passthrough**.
+5. Device model: virtio.
 
-In `passthrough` mode the physical NIC is exclusively owned by that VM.
+---
+
+## 7. Verify
+
+```bash
+# Host: confirm the NICs are no longer claimed when VMs are running
+ip -br link
+
+# Guest (console or SSH):
+lspci | grep -i ethernet
+ip -br link
+```
 
 ---
 
@@ -235,7 +356,7 @@ In `passthrough` mode the physical NIC is exclusively owned by that VM.
 
 ## Quick decision
 
-- Want the real NIC driver and best performance → use **PCI passthrough** (steps 3 + 5A).  
-- Want the simplest setup with no IOMMU risk → use **macvtap passthrough** (step 5B).
+- Want the real NIC driver and best performance → use **PCI passthrough** (steps 3 + 6A).  
+- Want the simplest setup with no IOMMU risk → use **macvtap passthrough** (step 6B).
 
 Both approaches give each of the two VMs exclusive use of one physical adapter while leaving the third for the host.
