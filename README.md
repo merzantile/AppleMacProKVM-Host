@@ -1,8 +1,8 @@
 # KVM NIC Passthrough on Ubuntu (Late 2013 Mac Pro)
 
-Guide for dedicating physical network adapters to KVM virtual machines on an Ubuntu server (including Ubuntu 26.04) running on a late 2013 Mac Pro Intel Xeon (“trashcan” / MacPro6,1).
+Guide for dedicating physical network adapters to KVM virtual machines on an Ubuntu server (including Ubuntu 26.04) running on a late 2013 Mac Pro (“trashcan” / MacPro6,1).
 
-**Goal:** 3 physical NICs (2 built in, one thunderbolt dongle) on the same network → 2 VMs each get exclusive use of one NIC; the third stays with the host.
+**Goal:** 3 physical NICs on the same network → 2 VMs each get exclusive use of one NIC; the third stays with the host.
 
 ---
 
@@ -84,6 +84,38 @@ done
 ```
 
 Built-in Broadcom BCM57762 ports are normally in their own groups. Thunderbolt-attached NICs are also passable.
+
+---
+
+## Thunderbolt NIC dongle notes
+
+One of the three NICs is a Thunderbolt dongle. From the host’s perspective it is still a PCI device (Thunderbolt tunnels PCIe).
+
+### How it appears
+
+- Plug the dongle in **before** booting (or hot-plug and check), then run:
+  ```bash
+  lspci -nnk | grep -iE 'ethernet|network|thunderbolt'
+  ip -br link
+  ```
+- You will usually see:
+  - One or more Intel DSL5520 Thunderbolt 2 bridges / NHI controllers
+  - The actual Ethernet controller (Broadcom BCM57762, Intel I210, Aquantia, etc.) appearing on a higher bus number behind the Thunderbolt bridge
+
+### Passthrough options
+
+1. **Preferred**: Pass through **only the Ethernet controller** PCI device (the one that shows as “Ethernet controller” and has a corresponding network interface).  
+   This works when it is in its own IOMMU group or a clean group.
+
+2. **If the Ethernet device shares a group** with the Thunderbolt bridge/controller, you may need to pass the related Thunderbolt PCI devices as well (or use the macvtap method instead).
+
+### Practical tips for the 2013 Mac Pro
+
+- The machine has three independent Thunderbolt 2 buses. Prefer putting the dongle on a port that is not shared with other high-bandwidth devices.
+- Thunderbolt devices on this platform have been successfully passed through (including controllers and docks). The same `allow_unsafe_interrupts=1` workaround applies.
+- After identifying the Ethernet controller’s PCI address, treat it exactly like any other NIC in the `<hostdev>` XML.
+- If the dongle is hot-plugged after the host has booted, you may need to re-scan PCI (`echo 1 > /sys/bus/pci/rescan`) or reboot with it already connected for stable IOMMU grouping.
+- Macvtap passthrough mode also works with the interface name created by the Thunderbolt NIC and avoids any IOMMU-group complications.
 
 ---
 
@@ -207,4 +239,3 @@ In `passthrough` mode the physical NIC is exclusively owned by that VM.
 - Want the simplest setup with no IOMMU risk → use **macvtap passthrough** (step 5B).
 
 Both approaches give each of the two VMs exclusive use of one physical adapter while leaving the third for the host.
-
