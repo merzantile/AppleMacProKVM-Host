@@ -180,8 +180,7 @@ sudo virt-install \
   --network none \
   --graphics none \
   --console pty,target_type=serial \
-  --cdrom /path/to/ubuntu-server.iso \
-  --boot cdrom,hd \
+  --location /path/to/ubuntu-server.iso \
   -x "console=ttyS0,115200n8"
 
 # VM2 – will get the second dedicated NIC
@@ -194,12 +193,12 @@ sudo virt-install \
   --network none \
   --graphics none \
   --console pty,target_type=serial \
-  --cdrom /path/to/ubuntu-server.iso \
-  --boot cdrom,hd \
+  --location /path/to/ubuntu-server.iso \
   -x "console=ttyS0,115200n8"
 ```
 
-The `-x` (or `--extra-args`) option passes kernel parameters so the installer output appears on the serial console.  
+**Important:** `-x` / `--extra-args` only works with `--location` (or a direct kernel/initrd boot). It does **not** work with `--cdrom`.  
+`--location` lets virt-install extract the kernel and initrd from the ISO and boot them directly with the serial console arguments.
 
 After the VM starts, connect to the console with:
 
