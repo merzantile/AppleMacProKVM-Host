@@ -181,7 +181,8 @@ sudo virt-install \
   --graphics none \
   --console pty,target_type=serial \
   --cdrom /path/to/ubuntu-server.iso \
-  --boot cdrom,hd
+  --boot cdrom,hd \
+  -x "console=ttyS0,115200n8"
 
 # VM2 – will get the second dedicated NIC
 sudo virt-install \
@@ -194,8 +195,21 @@ sudo virt-install \
   --graphics none \
   --console pty,target_type=serial \
   --cdrom /path/to/ubuntu-server.iso \
-  --boot cdrom,hd
+  --boot cdrom,hd \
+  -x "console=ttyS0,115200n8"
 ```
+
+The `-x` (or `--extra-args`) option passes kernel parameters so the installer output appears on the serial console.  
+
+After the VM starts, connect to the console with:
+
+```bash
+virsh console vm1
+# (or vm2)
+# Exit the console with Ctrl+]
+```
+
+This works for the Ubuntu Server text installer. The desktop installer expects a graphical console instead.
 
 After the VMs are defined (you can cancel the installer if you only wanted the definition), shut them down if they started:
 
