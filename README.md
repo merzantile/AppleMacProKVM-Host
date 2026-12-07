@@ -22,7 +22,7 @@ ip -br link
 lspci -nnk | grep -iA3 ethernet
 ```
 
-Note the interface names (e.g. `enp1s0`, `enp2s0`) and PCI addresses (e.g. `0000:0b:00.0`).  
+Note the interface names (e.g. `enp1s0`, `enp2s0`, 'ens9' (thunderbolt)) and PCI addresses (e.g. `0000:0b:00.0`).  
 Decide which two go to the VMs and leave the third for the host.
 
 ---
