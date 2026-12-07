@@ -169,6 +169,17 @@ sudo netplan apply
 Example for two VMs (adjust disk size, memory, vCPUs, and image path as needed).  
 These examples create VMs **without** a default network interface so you can attach the dedicated NICs cleanly.
 
+**ISO tip:** Copy the Ubuntu Server ISO to `/var/lib/libvirt/images/` (or another path libvirt can read) and set ownership so the qemu process can access it:
+
+```bash
+sudo cp /path/to/ubuntu-server.iso /var/lib/libvirt/images/
+sudo chown libvirt-qemu:kvm /var/lib/libvirt/images/ubuntu-server.iso
+# or, if your system uses the kvm group only:
+# sudo chown libvirt-qemu:kvm /var/lib/libvirt/images/ubuntu-server.iso
+```
+
+Then use that path in `--location`.
+
 ```bash
 # VM1 – will get the first dedicated NIC
 sudo virt-install \
@@ -180,7 +191,7 @@ sudo virt-install \
   --network none \
   --graphics none \
   --console pty,target_type=serial \
-  --location /path/to/ubuntu-server.iso \
+  --location /var/lib/libvirt/images/ubuntu-server.iso \
   -x "console=ttyS0,115200n8"
 
 # VM2 – will get the second dedicated NIC
@@ -193,7 +204,7 @@ sudo virt-install \
   --network none \
   --graphics none \
   --console pty,target_type=serial \
-  --location /path/to/ubuntu-server.iso \
+  --location /var/lib/libvirt/images/ubuntu-server.iso \
   -x "console=ttyS0,115200n8"
 ```
 
