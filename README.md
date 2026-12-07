@@ -178,7 +178,8 @@ sudo chown libvirt-qemu:kvm /var/lib/libvirt/images/ubuntu-server.iso
 # sudo chown libvirt-qemu:kvm /var/lib/libvirt/images/ubuntu-server.iso
 ```
 
-Then use that path in `--location`.
+Then use that path in `--location`.  
+**Ubuntu live server ISOs** also need the kernel and initrd paths specified (otherwise you get “Couldn't find kernel for install tree”):
 
 ```bash
 # VM1 – will get the first dedicated NIC
@@ -191,7 +192,7 @@ sudo virt-install \
   --network none \
   --graphics none \
   --console pty,target_type=serial \
-  --location /var/lib/libvirt/images/ubuntu-server.iso \
+  --location /var/lib/libvirt/images/ubuntu-server.iso,kernel=casper/vmlinuz,initrd=casper/initrd \
   -x "console=ttyS0,115200n8"
 
 # VM2 – will get the second dedicated NIC
@@ -204,12 +205,14 @@ sudo virt-install \
   --network none \
   --graphics none \
   --console pty,target_type=serial \
-  --location /var/lib/libvirt/images/ubuntu-server.iso \
+  --location /var/lib/libvirt/images/ubuntu-server.iso,kernel=casper/vmlinuz,initrd=casper/initrd \
   -x "console=ttyS0,115200n8"
 ```
 
-**Important:** `-x` / `--extra-args` only works with `--location` (or a direct kernel/initrd boot). It does **not** work with `--cdrom`.  
-`--location` lets virt-install extract the kernel and initrd from the ISO and boot them directly with the serial console arguments.
+**Important:**  
+- `-x` / `--extra-args` only works with `--location` (or a direct kernel/initrd boot). It does **not** work with `--cdrom`.  
+- For Ubuntu Server live ISOs, add `kernel=casper/vmlinuz,initrd=casper/initrd` to the `--location` path so virt-install can find the installer kernel.  
+- `--location` lets virt-install extract the kernel and initrd from the ISO and boot them directly with the serial console arguments.
 
 After the VM starts, connect to the console with:
 
