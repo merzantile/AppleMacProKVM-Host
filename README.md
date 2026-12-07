@@ -193,7 +193,7 @@ sudo virt-install \
   --graphics none \
   --console pty,target_type=serial \
   --location /var/lib/libvirt/images/ubuntu-server.iso,kernel=casper/vmlinuz,initrd=casper/initrd \
-  -x "console=ttyS0,115200n8"
+  -x "console=ttyS0,115200n8 --- console=ttyS0,115200n8"
 
 # VM2 – will get the second dedicated NIC
 sudo virt-install \
@@ -206,13 +206,14 @@ sudo virt-install \
   --graphics none \
   --console pty,target_type=serial \
   --location /var/lib/libvirt/images/ubuntu-server.iso,kernel=casper/vmlinuz,initrd=casper/initrd \
-  -x "console=ttyS0,115200n8"
+  -x "console=ttyS0,115200n8 --- console=ttyS0,115200n8"
 ```
 
 **Important:**  
 - `-x` / `--extra-args` only works with `--location` (or a direct kernel/initrd boot). It does **not** work with `--cdrom`.  
 - For Ubuntu Server live ISOs, add `kernel=casper/vmlinuz,initrd=casper/initrd` to the `--location` path so virt-install can find the installer kernel.  
-- `--location` lets virt-install extract the kernel and initrd from the ISO and boot them directly with the serial console arguments.
+- The form `console=ttyS0,115200n8 --- console=ttyS0,115200n8` is the one that reliably produces installer output on the serial console (the `---` is required).  
+- After starting, connect with `virsh console vm1` if the console is not automatically attached.
 
 After the VM starts, connect to the console with:
 
