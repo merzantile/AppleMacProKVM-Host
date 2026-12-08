@@ -388,3 +388,52 @@ ip -br link
 - Want the simplest setup with no IOMMU risk → use **macvtap passthrough** (step 6B).
 
 Both approaches give each of the two VMs exclusive use of one physical adapter while leaving the third for the host.
+
+---
+
+## Optional: Graceful VM shutdown on host reboot
+
+By default, when the host shuts down or reboots, running VMs are suspended (managed save). You can instead request a graceful ACPI shutdown of the guests.
+
+Edit `/etc/default/libvirt-guests`:
+
+```bash
+sudo nano /etc/default/libvirt-guests
+```
+
+Recommended settings for graceful shutdown:
+
+```
+# Start guests that were running when the host shut down
+ON_BOOT=start
+
+# Request a clean shutdown instead of suspending
+ON_SHUTDOWN=shutdown
+
+# How long (seconds) to wait for each guest to shut down
+# before forcing power off. Adjust for your guests.
+SHUTDOWN_TIMEOUT=300
+
+# Optional: shut down multiple guests in parallel (0 = sequential)
+# PARALLEL_SHUTDOWN=0
+
+# Optional: delay between starting each guest on boot (0 = parallel)
+# START_DELAY=0
+```
+
+Enable and start the service (if not already enabled):
+
+```bash
+sudo systemctl enable libvirt-guests.service
+sudo systemctl restart libvirt-guests.service
+```
+
+### Notes
+
+- Guests must respond to ACPI shutdown requests (most modern Linux guests do).
+- If a guest ignores the request or is stuck, it will be force-powered off after `SHUTDOWN_TIMEOUT`.
+- The host’s own shutdown will wait for this process. Set a realistic timeout.
+- After a host reboot, VMs that were running will be started again if `ON_BOOT=start` (even if they are not marked for autostart).
+- You can check the current configuration with `systemctl cat libvirt-guests` or by reading the file.
+
+This is optional. Leave the defaults if you prefer suspend/resume behavior.
