@@ -424,9 +424,16 @@ SHUTDOWN_TIMEOUT=300
 Enable and start the service (if not already enabled):
 
 ```bash
+# Stop running VMs first — restarting the service can force-power them off
+virsh list --state-running
+virsh shutdown vm1   # or virsh destroy vm1 if you must
+virsh shutdown vm2
+
 sudo systemctl enable libvirt-guests.service
 sudo systemctl restart libvirt-guests.service
 ```
+
+**Warning:** Restarting `libvirt-guests.service` while VMs are running can immediately force-power them off (equivalent to pulling the plug). Always shut the guests down cleanly first.
 
 ### Notes
 
